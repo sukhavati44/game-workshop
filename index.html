@@ -1,20 +1,206 @@
 <!doctype html>
 <html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>게임 작업실</title>
-  <style>
-    body { margin:0; min-height:100vh; min-height:100svh; display:grid; place-items:center; background:#f2f7ff; color:#172952; font-family:system-ui,sans-serif; }
-    main { margin:1rem; padding:clamp(1.5rem,7vw,4rem); text-align:center; background:white; border-radius:1.5rem; box-shadow:0 8px 0 #d8e5ff; }
-    h1 { margin:0; font-size:clamp(1.75rem,6vw,2.75rem); letter-spacing:-.04em; }
-    p { margin:1rem 0 0; line-height:1.65; word-break:keep-all; color:#435576; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>게임 작업실</h1>
-    <p>완성된 게임이 여기에 올라와요.</p>
-  </main>
-</body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#c2edff">
+<link rel="icon" href="data:,">
+<title>게임 작업실 · 쩜프맵</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dbf5ff;color:#233555;font:700 16px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;user-select:none;-webkit-user-select:none}
+main{width:min(100%,520px,calc((100svh - 145px)*.86));min-width:min(100%,280px);padding:8px}
+header,nav,#choices{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{height:36px;padding:0 4px;font-size:14px}
+#stage{position:relative;isolation:isolate;border-radius:24px;overflow:hidden;border:3px solid;box-shadow:0 5px #233555;container-type:inline-size}
+canvas{display:block;width:100%}
+section{position:absolute;inset:0;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4cqw}
+[hidden]{display:none!important}
+h1{font-size:17cqw;letter-spacing:-.06em;line-height:1.2;margin:0;color:#ffdf55;-webkit-text-stroke:1.7cqw #233555;paint-order:stroke fill;text-shadow:0 1.5cqw #233555;transform:rotate(-4deg)}
+p{margin:0;line-height:1.55;font-size:4cqw}
+#choices{width:90%}
+button{font:inherit;color:inherit;border:2px solid #233555;border-radius:18px;background:#fff;box-shadow:0 4px #233555;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+button:active,.held{transform:translateY(3px);box-shadow:0 1px #233555}
+#choices button{width:32%;padding:1cqw 1cqw 2cqw;font-size:4cqw}
+[aria-pressed=true]{background:#fff3b1;outline:1cqw solid #ffb22b;outline-offset:-1.4cqw}
+#start{background:#ffdc54;font-size:5cqw;padding:3cqw;width:69%;margin-top:2cqw}
+#hint{background:#ffffffdf;padding:1cqw 4cqw;border-radius:14px}
+nav{margin:15px 0 8px}
+nav button{width:23%;height:58px;font-size:24px}
+#jump{margin-left:auto;width:44%;background:#ffdc54;font-size:18px}
+footer{margin-top:14px;text-align:center;font-size:clamp(11px,3.3vw,14px)}
+@media(orientation:landscape) and (max-height:580px){
+main{width:calc(82svh - 44px);min-width:0}nav{position:fixed;inset:auto 2vw 6vh;pointer-events:none}nav button{pointer-events:auto;width:11vw}#jump{width:19vw}footer{display:none}header{height:28px;font-size:12px}}
+</style>
+<main>
+<header><span>★ 게임 작업실</span><span id="status" aria-live="polite">쩜프맵</span></header>
+<div id="stage">
+<canvas width="800" height="940" id="map" aria-label="블록을 밟고 별에 닿으세요"></canvas>
+<section id="menu">
+<h1>쩜프맵</h1>
+<p id="hint">함께 뛸 친구를 골라요!</p>
+<div id="choices"></div>
+<button id="start">시작하기 ▶</button>
+<p>블록을 밟고 별까지 올라가요!<br>♥ 하트를 먹으면 5초 동안 비행</p>
+</section>
+</div>
+<nav hidden><button id="left" aria-label="왼쪽">◀</button><button id="right" aria-label="오른쪽">▶</button><button id="jump">↑ 점프</button></nav>
+<footer>← → 이동　 ↑ 또는 스페이스 점프 · 꾹 눌러 비행</footer>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), ctx=$('#map').getContext('2d');
+ctx.scale(2,2);
+const ink='#233555',names=['고양이','펭귄','토끼'];
+function oval(c,x,y,a,b,color,line=0){
+ c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fillStyle=color;c.fill();
+ if(line){c.strokeStyle=ink;c.lineWidth=line;c.stroke()}
+}
+function poly(c,points,color,line=0){
+ c.beginPath();for(const [x,y] of points)c.lineTo(x,y);
+ c.closePath();c.fillStyle=color;c.fill();c.lineJoin='round';
+ if(line){c.strokeStyle=ink;c.lineWidth=line;c.stroke()}
+}
+function pet(c,i,x,y,s,dir=1){
+ c.save();c.translate(x,y);c.scale(dir*s,s);
+ const coat=['#ffad55','#36547b','#fffaf5'][i];
+ for(const d of [-1,1]){
+  if(i===2){oval(c,d*8,-35,5,13,coat,2);oval(c,d*8,-36,2.4,8,'#ffa1b3')}
+  if(i===1)oval(c,d*14,-13,5,7,coat,2);
+  oval(c,d*8,-3,6,3.5,i===1?'#ffb537':coat,2)
+ }
+ oval(c,0,-17,16,15,coat,2);
+ if(!i)for(const d of [-1,1])poly(c,[[d*15,-20],[d*13,-35],[d*3,-28]],coat,2);
+ if(i===1)oval(c,0,-15,13,12,'white');
+ if(!i)oval(c,1,-12,8,6,'#fff4d8');
+ for(const d of [-1,1]){
+  oval(c,d*6+1,-18,2,2.8,ink);oval(c,d*10+1,-13,2.6,1.6,'#ff8b91')
+ }
+ poly(c,[[-2,-15],[4,-15],[1,-12]],i===1?'#ff9b20':ink,1);
+ c.restore()
+}
+let chosen=0,level=0,playing=false;
+function select(i){
+ chosen=i;[...$('#choices').children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+}
+names.forEach((name,i)=>{
+ const b=document.createElement('button'),pic=document.createElement('canvas');
+ pic.width=180;pic.height=150;pet(pic.getContext('2d'),i,90,139,2.65);
+ b.append(pic,name);b.onclick=()=>select(i);$('#choices').append(b)
+});
+select(0);
+// Block centers from bottom to top.
+const routes=[[55,151,249,343,245],[55,162,280,183,65,170],
+ [55,169,292,174,55,174,299],[55,177,307,181,51,176,309],
+ [55,186,323,190,54,189,326,226]];
+const skies=[['#76d6ff','#fff3cb','#65cb78'],['#91e2dc','#fff9bc','#47c3a0'],
+ ['#ffb693','#fff1d8','#ff937d'],['#b0a3ff','#ffe1f4','#ae89ed'],['#689ce8','#ffe0a8','#ffbc40']];
+let blocks=[],x,y,vy,ground,face,heart,until,buffer,grace;
+const keys=new Set(),touches=new Map();
+function down(k){return keys.has(k)||[...touches.values()].includes(k)}
+function clearInput(){keys.clear();touches.clear();buffer=0;document.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))}
+function reset(){
+ blocks=routes[level].map((cx,i)=>({x:cx,y:429-i*[78,71,61,58,52][level],w:i?92-level*9:100}));
+ x=55;y=429;vy=0;ground=0;face=1;heart=true;until=buffer=grace=0;clearInput();
+ $('#status').textContent=(level+1)+' / 5 단계';$('#jump').textContent='↑ 점프'
+}
+$('#start').onclick=()=>{
+ level=0;playing=true;$('#menu').hidden=true;$('nav').hidden=false;reset()
+};
+function finish(){
+ playing=false;clearInput();$('#menu').hidden=false;$('nav').hidden=true;
+ $('#status').textContent='5 / 5 단계';$('#hint').textContent='★ 5단계 모두 통과! ★';
+ $('#start').textContent='다시하기 ↻'
+}
+const actions={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Space:'jump'};
+window.onkeydown=e=>{
+ const a=actions[e.code];if(!playing||!a)return;e.preventDefault();
+ if(!e.repeat&&a==='jump')buffer=.13;keys.add(a)
+};
+window.onkeyup=e=>keys.delete(actions[e.code]);
+window.onblur=clearInput;
+for(const b of document.querySelectorAll('nav button')){
+ b.onpointerdown=e=>{
+  e.preventDefault();b.setPointerCapture(e.pointerId);touches.set(e.pointerId,b.id);
+  b.classList.add('held');if(b.id==='jump')buffer=.13
+ };
+ b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{
+  touches.delete(e.pointerId);if(!down(b.id))b.classList.remove('held')
+ };
+ b.oncontextmenu=e=>e.preventDefault()
+}
+function step(dt,now){
+ const move=Number(down('right'))-Number(down('left'));
+ if(move)face=move;
+ x=Math.max(16,Math.min(384,x+move*218*dt));
+ const prev=y;
+ if(ground>=0)grace=.09;
+ if(now<until){vy=down('jump')?-163:112;buffer=0}
+ else{
+  if(grace>0&&buffer>0){vy=-490;buffer=grace=0}
+  vy+=1150*dt
+ }
+ grace-=dt;buffer-=dt;y+=vy*dt;ground=-1;
+ if(y<43){y=43;vy=0}
+ if(vy>=0)for(let i=blocks.length-1;i>=0;i--){
+  const b=blocks[i];
+  if(prev<=b.y&&y>=b.y&&Math.abs(x-b.x)<b.w/2+10){y=b.y;vy=0;ground=i;break}
+ }
+ if(y>515){reset();return}
+ const h=blocks[1],g=blocks.at(-1);
+ if(heart&&Math.hypot(x-h.x,y-16-(h.y-25))<27){heart=false;until=now+5000}
+ if(Math.hypot(x-g.x,y-16-(g.y-29))<31){
+  if(level===4)finish();else{level++;reset()}
+ }
+}
+function box(x,y,w,h,r,color,line=0){
+ ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill();
+ if(line){ctx.strokeStyle=ink;ctx.lineWidth=line;ctx.stroke()}
+}
+function star(x,y,r){
+ poly(ctx,Array.from({length:10},(_,i)=>{
+  const a=i*Math.PI/5,t=i%2?r*.52:r;return [x+Math.sin(a)*t,y-Math.cos(a)*t]
+ }),'#ffe24b',2.5);
+ for(const d of [-1,1])oval(ctx,x+d*4,y,1.6,2.6,ink)
+}
+function draw(now){
+ const [top,bottom,grass]=skies[playing?level:0],grad=ctx.createLinearGradient(0,0,0,470);
+ grad.addColorStop(0,top);grad.addColorStop(1,bottom);ctx.fillStyle=grad;ctx.fillRect(0,0,400,470);
+ for(const [a,b] of [[30,84],[352,131],[102,257],[355,334]]){
+  const cx=a+Math.sin(now/3500+b)*10;
+  for(let i=-1;i<=1;i++)oval(ctx,cx+i*23,b,25,i?14:25,'#ffffffbc')
+ }
+ for(let i=0;i<6;i++)oval(ctx,80*i,497,82,75+34*Math.cos(i*2),'#92d9c9');
+ for(let i=0;i<6;i++)oval(ctx,91*i,505,85,70+20*Math.sin(i*2),'#56b9aa');
+ if(!playing){star(53,55,14);star(343,44,10);return}
+ for(const b of blocks){
+  const l=b.x-b.w/2;
+  box(l+3,b.y+4,b.w-6,21,7,'#c57e54',2);
+  box(l,b.y,b.w,12,5,grass,2);
+  box(l+6,b.y+2,b.w-12,3,1,'#ffffff75');
+  for(let i=13;i<b.w-6;i+=15)oval(ctx,l+i,b.y+18,3,2,'#f1b680')
+ }
+ const bob=Math.sin(now/270)*3,g=blocks.at(-1);
+ star(g.x,g.y-29+bob,20);
+ if(heart){
+  ctx.save();ctx.translate(blocks[1].x,blocks[1].y-25+bob);
+  ctx.beginPath();ctx.moveTo(0,12);ctx.bezierCurveTo(-32,-7,-8,-20,0,-9);ctx.bezierCurveTo(8,-20,32,-7,0,12);
+  ctx.fillStyle='#ff4979';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.stroke();ctx.restore()
+ }
+ const flying=now<until;
+ if(flying){
+  for(const d of [-1,1])oval(ctx,x+d*17,y-15+bob,10,5,'white',1.5);
+  box(9,9,112,26,12,ink);ctx.fillStyle='white';ctx.font='bold 14px system-ui';
+  ctx.fillText('♥ 비행 '+(Math.ceil((until-now)/100)/10).toFixed(1)+'초',23,27)
+ }
+ $('#jump').textContent=flying?'↑ 비행':'↑ 점프';
+ pet(ctx,chosen,x,y,.92,face)
+}
+let last=performance.now();
+function frame(now){
+ let t=Math.min(.08,(now-last)/1000);last=now;
+ while(playing&&t>0){const dt=Math.min(t,1/120);step(dt,now);t-=dt}
+ draw(now);requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
 </html>
